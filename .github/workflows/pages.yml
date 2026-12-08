@@ -22,6 +22,32 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Bundle remaining demo photos
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          from urllib.request import Request, urlopen
+          page = Path('index.html')
+          html = page.read_text(encoding='utf-8')
+          photos = Path('assets/photos')
+          photos.mkdir(parents=True, exist_ok=True)
+          urls = sorted(set(re.findall(r'https://images\.unsplash\.com/photo-[a-zA-Z0-9-]+\?w=\d+&q=\d+', html)))
+          for url in urls:
+              name = url.split('/')[-1].split('?')[0] + '.jpg'
+              try:
+                  request = Request(url, headers={'User-Agent':'Mozilla/5.0', 'Accept':'image/jpeg'})
+                  with urlopen(request, timeout=12) as response:
+                      data = response.read(8 * 1024 * 1024)
+                  if not data.startswith(b'\xff\xd8'):
+                      raise ValueError('Not a JPEG image')
+                  (photos / name).write_bytes(data)
+                  html = html.replace(url, './assets/photos/' + name)
+                  print('Bundled:', name)
+              except Exception as exc:
+                  print('Photo unavailable, local fallback remains:', name, str(exc))
+          page.write_text(html, encoding='utf-8')
+          PY
       - name: Upload static site
         uses: actions/upload-pages-artifact@v3
         with:
